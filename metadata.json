@@ -1,0 +1,8 @@
+{
+  "name": "Study app ",
+  "description": "AI-powered CBSE study companion for Classes 9-12 with multimodal AI Teacher, Paper Hunter, Exam Intelligence, Board Examiner, Study Studio, Smart Planner, Focus Center, Exam Simulator, Concept Lab, and Personal Library.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

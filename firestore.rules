@@ -1,0 +1,502 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBoundedStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isNonEmptyStr(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isBoundedStrList(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is string);
+    }
+
+    function isValidClass(val) {
+      return val in ['9', '10', '11', '12'];
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(d, userId) {
+      return d.ownerId == userId
+        && isNonEmptyStr(d.displayName, 120)
+        && isNonEmptyStr(d.email, 254)
+        && isValidClass(d.studentClass)
+        && isBoundedStr(d.board, 40)
+        && isBoundedStrList(d.subjects, 10)
+        && isBoundedStr(d.goals, 500)
+        && d.dailyHours is number && d.dailyHours >= 0 && d.dailyHours <= 24
+        && isBoundedStr(d.preferences, 500)
+        && isBoundedStrList(d.weakTopics, 30)
+        && isBoundedStrList(d.completedChapters, 120)
+        && d.studyStreak is number && d.studyStreak >= 0 && d.studyStreak <= 3650
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidSubject(d, userId) {
+      return d.ownerId == userId
+        && isNonEmptyStr(d.name, 80)
+        && isBoundedStr(d.code, 20)
+        && isBoundedStr(d.examDate, 32)
+        && d.targetHours is number && d.targetHours >= 0 && d.targetHours <= 2000
+        && isBoundedStr(d.color, 24)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidChapter(d, userId) {
+      return d.ownerId == userId
+        && isNonEmptyStr(d.subjectName, 80)
+        && isNonEmptyStr(d.title, 160)
+        && isBoundedStr(d.unit, 100)
+        && d.weightage is number && d.weightage >= 0 && d.weightage <= 100
+        && d.status in ['not_started', 'in_progress', 'completed', 'needs_revision']
+        && d.confidence is number && d.confidence >= 0 && d.confidence <= 5
+        && isBoundedStr(d.lastRevisedAt, 40)
+        && isBoundedStr(d.nextReviewAt, 40)
+        && d.repetitions is number && d.repetitions >= 0 && d.repetitions <= 1000
+        && d.intervalDays is number && d.intervalDays >= 0 && d.intervalDays <= 3650
+        && isBoundedStrList(d.topics, 40)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidStudyTask(d, userId) {
+      return d.ownerId == userId
+        && isBoundedStr(d.subjectName, 80)
+        && isBoundedStr(d.chapterTitle, 160)
+        && isNonEmptyStr(d.title, 200)
+        && isBoundedStr(d.dueDate, 32)
+        && d.durationMin is number && d.durationMin >= 1 && d.durationMin <= 600
+        && d.priority in ['low', 'medium', 'high']
+        && d.completed is bool
+        && d.taskType in ['study', 'revision', 'practice', 'exam', 'break']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidFocusSession(d, userId) {
+      return d.ownerId == userId
+        && isBoundedStr(d.subjectName, 80)
+        && d.mode in ['pomodoro', 'countdown', 'stopwatch', 'custom']
+        && d.durationSec is number && d.durationSec >= 1 && d.durationSec <= 86400
+        && d.completed is bool
+        && isBoundedStr(d.startedAt, 40)
+        && d.createdAt is timestamp;
+    }
+
+    function isValidStudyMaterial(d, userId) {
+      return d.ownerId == userId
+        && isNonEmptyStr(d.title, 200)
+        && d.kind in ['short_notes', 'detailed_notes', 'formula_sheet', 'important_questions', 'mcq_bank', 'flashcards', 'summary', 'mind_map', 'revision_sheet', 'practice_test', 'mock_exam', 'study_guide']
+        && isValidClass(d.studentClass)
+        && isBoundedStr(d.subjectName, 80)
+        && isBoundedStr(d.chapterTitle, 160)
+        && isBoundedStr(d.difficulty, 32)
+        && isBoundedStr(d.length, 32)
+        && isBoundedStr(d.language, 40)
+        && isBoundedStr(d.content, 100000)
+        && isBoundedStr(d.provider, 60)
+        && isBoundedStr(d.model, 80)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidConversation(d, userId) {
+      return d.ownerId == userId
+        && isNonEmptyStr(d.title, 200)
+        && isBoundedStr(d.subjectName, 80)
+        && isValidClass(d.studentClass)
+        && isBoundedStr(d.mode, 40)
+        && isBoundedStr(d.provider, 60)
+        && isBoundedStr(d.model, 80)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidConversationMessage(d, userId) {
+      return d.ownerId == userId
+        && d.role in ['user', 'assistant']
+        && isBoundedStr(d.content, 60000)
+        && isBoundedStr(d.provider, 60)
+        && isBoundedStr(d.model, 80)
+        && isBoundedStr(d.attachmentMeta, 500)
+        && d.createdAt is timestamp;
+    }
+
+    function isValidLibraryDocument(d, userId) {
+      return d.ownerId == userId
+        && isNonEmptyStr(d.title, 240)
+        && isBoundedStr(d.filename, 240)
+        && isBoundedStr(d.fileType, 40)
+        && d.sourceType in ['upload', 'paper_hunter', 'generated']
+        && isBoundedStr(d.studentClass, 10)
+        && isBoundedStr(d.subjectName, 80)
+        && isBoundedStr(d.sessionYear, 20)
+        && isBoundedStr(d.paperType, 60)
+        && isBoundedStr(d.sourceUrl, 1000)
+        && isBoundedStr(d.sourceLabel, 120)
+        && isBoundedStr(d.checksum, 128)
+        && d.sizeBytes is number && d.sizeBytes >= 0 && d.sizeBytes <= 524288000
+        && isBoundedStr(d.storageKey, 200)
+        && isBoundedStr(d.folder, 120)
+        && d.verified is bool
+        && d.downloadedToDevice is bool
+        && isBoundedStr(d.mimeType, 120)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidDownloadJob(d, userId) {
+      return d.ownerId == userId
+        && isBoundedStr(d.query, 300)
+        && isBoundedStr(d.title, 240)
+        && isBoundedStr(d.url, 1000)
+        && isBoundedStr(d.sourceLabel, 120)
+        && d.status in ['queued', 'downloading', 'completed', 'failed', 'duplicate']
+        && isBoundedStr(d.error, 500)
+        && isBoundedStr(d.checksum, 128)
+        && isBoundedStr(d.docId, 128)
+        && isBoundedStr(d.studentClass, 10)
+        && isBoundedStr(d.subjectName, 80)
+        && isBoundedStr(d.sessionYear, 20)
+        && isBoundedStr(d.paperType, 60)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidTestAttempt(d, userId) {
+      return d.ownerId == userId
+        && isNonEmptyStr(d.title, 200)
+        && isBoundedStr(d.subjectName, 80)
+        && isValidClass(d.studentClass)
+        && isBoundedStr(d.testType, 60)
+        && d.durationSec is number && d.durationSec >= 60 && d.durationSec <= 18000
+        && d.timeSpentSec is number && d.timeSpentSec >= 0 && d.timeSpentSec <= 18000
+        && d.score is number && d.score >= 0 && d.score <= 500
+        && d.maxScore is number && d.maxScore >= 1 && d.maxScore <= 500
+        && d.totalQuestions is number && d.totalQuestions >= 1 && d.totalQuestions <= 200
+        && d.correctCount is number && d.correctCount >= 0 && d.correctCount <= 200
+        && isBoundedStrList(d.weakTopics, 40)
+        && d.status in ['in_progress', 'completed']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidMistakeEntry(d, userId) {
+      return d.ownerId == userId
+        && isNonEmptyStr(d.question, 4000)
+        && isBoundedStr(d.studentAnswer, 4000)
+        && isBoundedStr(d.correctAnswer, 4000)
+        && isBoundedStr(d.explanation, 8000)
+        && isBoundedStr(d.topic, 120)
+        && isBoundedStr(d.chapterTitle, 160)
+        && isBoundedStr(d.subjectName, 80)
+        && d.category in ['conceptual', 'calculation', 'formula', 'keyword', 'silly', 'time_pressure']
+        && d.revisedCount is number && d.revisedCount >= 0 && d.revisedCount <= 1000
+        && isBoundedStr(d.lastRevisedAt, 40)
+        && isBoundedStr(d.nextReviewAt, 40)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidEvaluation(d, userId) {
+      return d.ownerId == userId
+        && isNonEmptyStr(d.question, 4000)
+        && isBoundedStr(d.studentAnswer, 8000)
+        && d.estimatedMarks is number && d.estimatedMarks >= 0 && d.estimatedMarks <= 100
+        && d.maxMarks is number && d.maxMarks >= 1 && d.maxMarks <= 100
+        && isBoundedStrList(d.missingKeywords, 30)
+        && isBoundedStrList(d.conceptualMistakes, 30)
+        && isBoundedStr(d.improvements, 6000)
+        && isBoundedStr(d.idealAnswer, 8000)
+        && isBoundedStr(d.provider, 60)
+        && isBoundedStr(d.model, 80)
+        && d.createdAt is timestamp;
+    }
+
+    function isValidAiPreferences(d, userId) {
+      return d.ownerId == userId
+        && isBoundedStr(d.tutorModel, 80)
+        && isBoundedStr(d.pdfModel, 80)
+        && isBoundedStr(d.studioModel, 80)
+        && isBoundedStr(d.examinerModel, 80)
+        && d.fallbackEnabled is bool
+        && isBoundedStr(d.fallbackModel, 80)
+        && d.compareMode is bool
+        && isBoundedStr(d.compareSecondaryModel, 80)
+        && d.updatedAt is timestamp;
+    }
+
+    // --- User-Scoped Collections ---
+    match /users/{userId} {
+
+      match /profile/{profileId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(profileId);
+        allow list: if false;
+        allow create: if isVerifiedOwner(userId) && isValidId(profileId)
+          && isValidUserProfile(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'displayName', 'email', 'studentClass', 'board', 'subjects', 'goals', 'dailyHours', 'preferences', 'weakTopics', 'completedChapters', 'studyStreak', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'displayName', 'email', 'studentClass', 'board', 'subjects', 'goals', 'dailyHours', 'preferences', 'weakTopics', 'completedChapters', 'studyStreak', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId) && isValidId(profileId)
+          && isValidUserProfile(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'studentClass', 'board', 'subjects', 'goals', 'dailyHours', 'preferences', 'weakTopics', 'completedChapters', 'studyStreak', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(profileId);
+      }
+
+      match /subjects/{subjectId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(subjectId);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId) && isValidId(subjectId)
+          && isValidSubject(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'name', 'code', 'examDate', 'targetHours', 'color', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'name', 'code', 'examDate', 'targetHours', 'color', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId) && isValidId(subjectId)
+          && isValidSubject(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'examDate', 'targetHours', 'color', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(subjectId);
+      }
+
+      match /chapters/{chapterId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(chapterId);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId) && isValidId(chapterId)
+          && isValidChapter(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'subjectName', 'title', 'unit', 'weightage', 'status', 'confidence', 'lastRevisedAt', 'nextReviewAt', 'repetitions', 'intervalDays', 'topics', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'subjectName', 'title', 'unit', 'weightage', 'status', 'confidence', 'lastRevisedAt', 'nextReviewAt', 'repetitions', 'intervalDays', 'topics', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId) && isValidId(chapterId)
+          && isValidChapter(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['subjectName', 'title', 'unit', 'weightage', 'status', 'confidence', 'lastRevisedAt', 'nextReviewAt', 'repetitions', 'intervalDays', 'topics', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(chapterId);
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(taskId);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId) && isValidId(taskId)
+          && isValidStudyTask(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'subjectName', 'chapterTitle', 'title', 'dueDate', 'durationMin', 'priority', 'completed', 'taskType', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'subjectName', 'chapterTitle', 'title', 'dueDate', 'durationMin', 'priority', 'completed', 'taskType', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId) && isValidId(taskId)
+          && isValidStudyTask(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['subjectName', 'chapterTitle', 'title', 'dueDate', 'durationMin', 'priority', 'completed', 'taskType', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(taskId);
+      }
+
+      match /sessions/{sessionId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(sessionId);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId) && isValidId(sessionId)
+          && isValidFocusSession(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'subjectName', 'mode', 'durationSec', 'completed', 'startedAt', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'subjectName', 'mode', 'durationSec', 'completed', 'startedAt', 'createdAt'])
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(sessionId);
+      }
+
+      match /materials/{materialId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(materialId);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId) && isValidId(materialId)
+          && isValidStudyMaterial(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'title', 'kind', 'studentClass', 'subjectName', 'chapterTitle', 'difficulty', 'length', 'language', 'content', 'provider', 'model', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'title', 'kind', 'studentClass', 'subjectName', 'chapterTitle', 'difficulty', 'length', 'language', 'content', 'provider', 'model', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId) && isValidId(materialId)
+          && isValidStudyMaterial(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'difficulty', 'length', 'language', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(materialId);
+      }
+
+      match /conversations/{conversationId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(conversationId);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId) && isValidId(conversationId)
+          && isValidConversation(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'title', 'subjectName', 'studentClass', 'mode', 'provider', 'model', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'title', 'subjectName', 'studentClass', 'mode', 'provider', 'model', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId) && isValidId(conversationId)
+          && isValidConversation(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subjectName', 'mode', 'provider', 'model', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(conversationId);
+
+        match /messages/{messageId} {
+          allow get: if isVerifiedOwner(userId) && isValidId(conversationId) && isValidId(messageId)
+            && exists(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId));
+          allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isVerifiedOwner(userId) && isValidId(conversationId) && isValidId(messageId)
+            && isValidConversationMessage(incoming(), userId)
+            && incoming().keys().hasAll(['ownerId', 'role', 'content', 'provider', 'model', 'attachmentMeta', 'createdAt'])
+            && incoming().keys().hasOnly(['ownerId', 'role', 'content', 'provider', 'model', 'attachmentMeta', 'createdAt'])
+            && incoming().createdAt == request.time
+            && get(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId)).data.ownerId == request.auth.uid;
+          allow update: if false;
+          allow delete: if isVerifiedOwner(userId) && isValidId(conversationId) && isValidId(messageId);
+        }
+      }
+
+      match /documents/{docId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(docId);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId) && isValidId(docId)
+          && isValidLibraryDocument(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'title', 'filename', 'fileType', 'sourceType', 'studentClass', 'subjectName', 'sessionYear', 'paperType', 'sourceUrl', 'sourceLabel', 'checksum', 'sizeBytes', 'storageKey', 'folder', 'verified', 'downloadedToDevice', 'mimeType', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'title', 'filename', 'fileType', 'sourceType', 'studentClass', 'subjectName', 'sessionYear', 'paperType', 'sourceUrl', 'sourceLabel', 'checksum', 'sizeBytes', 'storageKey', 'folder', 'verified', 'downloadedToDevice', 'mimeType', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId) && isValidId(docId)
+          && isValidLibraryDocument(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'folder', 'downloadedToDevice', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(docId);
+      }
+
+      match /downloadJobs/{jobId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(jobId);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId) && isValidId(jobId)
+          && isValidDownloadJob(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'query', 'title', 'url', 'sourceLabel', 'status', 'error', 'checksum', 'docId', 'studentClass', 'subjectName', 'sessionYear', 'paperType', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'query', 'title', 'url', 'sourceLabel', 'status', 'error', 'checksum', 'docId', 'studentClass', 'subjectName', 'sessionYear', 'paperType', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId) && isValidId(jobId)
+          && isValidDownloadJob(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'error', 'checksum', 'docId', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(jobId);
+      }
+
+      match /testAttempts/{attemptId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(attemptId);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId) && isValidId(attemptId)
+          && isValidTestAttempt(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'title', 'subjectName', 'studentClass', 'testType', 'durationSec', 'timeSpentSec', 'score', 'maxScore', 'totalQuestions', 'correctCount', 'weakTopics', 'status', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'title', 'subjectName', 'studentClass', 'testType', 'durationSec', 'timeSpentSec', 'score', 'maxScore', 'totalQuestions', 'correctCount', 'weakTopics', 'status', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId) && isValidId(attemptId)
+          && isValidTestAttempt(incoming(), userId)
+          && existing().status != 'completed'
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['timeSpentSec', 'score', 'correctCount', 'weakTopics', 'status', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(attemptId);
+      }
+
+      match /mistakes/{mistakeId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(mistakeId);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId) && isValidId(mistakeId)
+          && isValidMistakeEntry(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'question', 'studentAnswer', 'correctAnswer', 'explanation', 'topic', 'chapterTitle', 'subjectName', 'category', 'revisedCount', 'lastRevisedAt', 'nextReviewAt', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'question', 'studentAnswer', 'correctAnswer', 'explanation', 'topic', 'chapterTitle', 'subjectName', 'category', 'revisedCount', 'lastRevisedAt', 'nextReviewAt', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId) && isValidId(mistakeId)
+          && isValidMistakeEntry(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['explanation', 'category', 'revisedCount', 'lastRevisedAt', 'nextReviewAt', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(mistakeId);
+      }
+
+      match /evaluations/{evalId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(evalId);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId) && isValidId(evalId)
+          && isValidEvaluation(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'question', 'studentAnswer', 'estimatedMarks', 'maxMarks', 'missingKeywords', 'conceptualMistakes', 'improvements', 'idealAnswer', 'provider', 'model', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'question', 'studentAnswer', 'estimatedMarks', 'maxMarks', 'missingKeywords', 'conceptualMistakes', 'improvements', 'idealAnswer', 'provider', 'model', 'createdAt'])
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(evalId);
+      }
+
+      match /aiSettings/{configId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(configId);
+        allow list: if false;
+        allow create: if isVerifiedOwner(userId) && isValidId(configId)
+          && isValidAiPreferences(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'tutorModel', 'pdfModel', 'studioModel', 'examinerModel', 'fallbackEnabled', 'fallbackModel', 'compareMode', 'compareSecondaryModel', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'tutorModel', 'pdfModel', 'studioModel', 'examinerModel', 'fallbackEnabled', 'fallbackModel', 'compareMode', 'compareSecondaryModel', 'updatedAt'])
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId) && isValidId(configId)
+          && isValidAiPreferences(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['tutorModel', 'pdfModel', 'studioModel', 'examinerModel', 'fallbackEnabled', 'fallbackModel', 'compareMode', 'compareSecondaryModel', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(configId);
+      }
+    }
+  }
+}

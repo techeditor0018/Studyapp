@@ -1,0 +1,302 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private student profile, learning preferences, and CBSE study memory.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "studentClass": { "type": "string", "enum": ["9", "10", "11", "12"] },
+        "board": { "type": "string", "maxLength": 40 },
+        "subjects": { "type": "array", "description": "Max 10 subject names" },
+        "goals": { "type": "string", "maxLength": 500 },
+        "dailyHours": { "type": "number" },
+        "preferences": { "type": "string", "maxLength": 500 },
+        "weakTopics": { "type": "array", "description": "Max 30 weak topic names" },
+        "completedChapters": { "type": "array", "description": "Max 120 completed chapter ids" },
+        "studyStreak": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "email", "studentClass", "board", "subjects", "goals", "dailyHours", "preferences", "weakTopics", "completedChapters", "studyStreak", "createdAt", "updatedAt"]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "Student subject with exam date and target study hours.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "code": { "type": "string", "maxLength": 20 },
+        "examDate": { "type": "string", "maxLength": 32 },
+        "targetHours": { "type": "number" },
+        "color": { "type": "string", "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "code", "examDate", "targetHours", "color", "createdAt", "updatedAt"]
+    },
+    "Chapter": {
+      "title": "Chapter",
+      "description": "Syllabus chapter with spaced repetition metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "unit": { "type": "string", "maxLength": 100 },
+        "weightage": { "type": "number" },
+        "status": { "type": "string", "enum": ["not_started", "in_progress", "completed", "needs_revision"] },
+        "confidence": { "type": "number" },
+        "lastRevisedAt": { "type": "string", "maxLength": 40 },
+        "nextReviewAt": { "type": "string", "maxLength": 40 },
+        "repetitions": { "type": "number" },
+        "intervalDays": { "type": "number" },
+        "topics": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "subjectName", "title", "unit", "weightage", "status", "confidence", "lastRevisedAt", "nextReviewAt", "repetitions", "intervalDays", "topics", "createdAt", "updatedAt"]
+    },
+    "StudyTask": {
+      "title": "StudyTask",
+      "description": "Planner task item linked to subject and date.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "chapterTitle": { "type": "string", "maxLength": 160 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "durationMin": { "type": "number" },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "completed": { "type": "boolean" },
+        "taskType": { "type": "string", "enum": ["study", "revision", "practice", "exam", "break"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "subjectName", "chapterTitle", "title", "dueDate", "durationMin", "priority", "completed", "taskType", "createdAt", "updatedAt"]
+    },
+    "FocusSession": {
+      "title": "FocusSession",
+      "description": "Completed focus or Pomodoro session record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "mode": { "type": "string", "enum": ["pomodoro", "countdown", "stopwatch", "custom"] },
+        "durationSec": { "type": "number" },
+        "completed": { "type": "boolean" },
+        "startedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "subjectName", "mode", "durationSec", "completed", "startedAt", "createdAt"]
+    },
+    "StudyMaterial": {
+      "title": "StudyMaterial",
+      "description": "Generated notes, formula sheets, flashcards, or mind maps.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "kind": { "type": "string", "enum": ["short_notes", "detailed_notes", "formula_sheet", "important_questions", "mcq_bank", "flashcards", "summary", "mind_map", "revision_sheet", "practice_test", "mock_exam", "study_guide"] },
+        "studentClass": { "type": "string", "enum": ["9", "10", "11", "12"] },
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "chapterTitle": { "type": "string", "maxLength": 160 },
+        "difficulty": { "type": "string", "maxLength": 32 },
+        "length": { "type": "string", "maxLength": 32 },
+        "language": { "type": "string", "maxLength": 40 },
+        "content": { "type": "string", "maxLength": 100000 },
+        "provider": { "type": "string", "maxLength": 60 },
+        "model": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "kind", "studentClass", "subjectName", "chapterTitle", "difficulty", "length", "language", "content", "provider", "model", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Saved AI Teacher conversation header.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "studentClass": { "type": "string", "enum": ["9", "10", "11", "12"] },
+        "mode": { "type": "string", "maxLength": 40 },
+        "provider": { "type": "string", "maxLength": 60 },
+        "model": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "subjectName", "studentClass", "mode", "provider", "model", "createdAt", "updatedAt"]
+    },
+    "ConversationMessage": {
+      "title": "ConversationMessage",
+      "description": "Individual message inside an AI Teacher conversation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "maxLength": 60000 },
+        "provider": { "type": "string", "maxLength": 60 },
+        "model": { "type": "string", "maxLength": 80 },
+        "attachmentMeta": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "role", "content", "provider", "model", "attachmentMeta", "createdAt"]
+    },
+    "LibraryDocument": {
+      "title": "LibraryDocument",
+      "description": "Metadata for uploaded or Paper Hunter downloaded documents.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "filename": { "type": "string", "maxLength": 240 },
+        "fileType": { "type": "string", "maxLength": 40 },
+        "sourceType": { "type": "string", "enum": ["upload", "paper_hunter", "generated"] },
+        "studentClass": { "type": "string", "maxLength": 10 },
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "sessionYear": { "type": "string", "maxLength": 20 },
+        "paperType": { "type": "string", "maxLength": 60 },
+        "sourceUrl": { "type": "string", "maxLength": 1000 },
+        "sourceLabel": { "type": "string", "maxLength": 120 },
+        "checksum": { "type": "string", "maxLength": 128 },
+        "sizeBytes": { "type": "number" },
+        "storageKey": { "type": "string", "maxLength": 200 },
+        "folder": { "type": "string", "maxLength": 120 },
+        "verified": { "type": "boolean" },
+        "downloadedToDevice": { "type": "boolean" },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "filename", "fileType", "sourceType", "studentClass", "subjectName", "sessionYear", "paperType", "sourceUrl", "sourceLabel", "checksum", "sizeBytes", "storageKey", "folder", "verified", "downloadedToDevice", "mimeType", "createdAt", "updatedAt"]
+    },
+    "DownloadJob": {
+      "title": "DownloadJob",
+      "description": "Paper Hunter download history and retry entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "query": { "type": "string", "maxLength": 300 },
+        "title": { "type": "string", "maxLength": 240 },
+        "url": { "type": "string", "maxLength": 1000 },
+        "sourceLabel": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["queued", "downloading", "completed", "failed", "duplicate"] },
+        "error": { "type": "string", "maxLength": 500 },
+        "checksum": { "type": "string", "maxLength": 128 },
+        "docId": { "type": "string", "maxLength": 128 },
+        "studentClass": { "type": "string", "maxLength": 10 },
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "sessionYear": { "type": "string", "maxLength": 20 },
+        "paperType": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "query", "title", "url", "sourceLabel", "status", "error", "checksum", "docId", "studentClass", "subjectName", "sessionYear", "paperType", "createdAt", "updatedAt"]
+    },
+    "TestAttempt": {
+      "title": "TestAttempt",
+      "description": "Exam Simulator attempt and score analytics.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "studentClass": { "type": "string", "enum": ["9", "10", "11", "12"] },
+        "testType": { "type": "string", "maxLength": 60 },
+        "durationSec": { "type": "number" },
+        "timeSpentSec": { "type": "number" },
+        "score": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "totalQuestions": { "type": "number" },
+        "correctCount": { "type": "number" },
+        "weakTopics": { "type": "array" },
+        "status": { "type": "string", "enum": ["in_progress", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "subjectName", "studentClass", "testType", "durationSec", "timeSpentSec", "score", "maxScore", "totalQuestions", "correctCount", "weakTopics", "status", "createdAt", "updatedAt"]
+    },
+    "MistakeEntry": {
+      "title": "MistakeEntry",
+      "description": "Mistake notebook item with spaced repetition schedule.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "question": { "type": "string", "maxLength": 4000 },
+        "studentAnswer": { "type": "string", "maxLength": 4000 },
+        "correctAnswer": { "type": "string", "maxLength": 4000 },
+        "explanation": { "type": "string", "maxLength": 8000 },
+        "topic": { "type": "string", "maxLength": 120 },
+        "chapterTitle": { "type": "string", "maxLength": 160 },
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "enum": ["conceptual", "calculation", "formula", "keyword", "silly", "time_pressure"] },
+        "revisedCount": { "type": "number" },
+        "lastRevisedAt": { "type": "string", "maxLength": 40 },
+        "nextReviewAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "question", "studentAnswer", "correctAnswer", "explanation", "topic", "chapterTitle", "subjectName", "category", "revisedCount", "lastRevisedAt", "nextReviewAt", "createdAt", "updatedAt"]
+    },
+    "Evaluation": {
+      "title": "Evaluation",
+      "description": "AI Board Examiner evaluation result (marks clearly labeled as estimates).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "question": { "type": "string", "maxLength": 4000 },
+        "studentAnswer": { "type": "string", "maxLength": 8000 },
+        "estimatedMarks": { "type": "number" },
+        "maxMarks": { "type": "number" },
+        "missingKeywords": { "type": "array" },
+        "conceptualMistakes": { "type": "array" },
+        "improvements": { "type": "string", "maxLength": 6000 },
+        "idealAnswer": { "type": "string", "maxLength": 8000 },
+        "provider": { "type": "string", "maxLength": 60 },
+        "model": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "question", "studentAnswer", "estimatedMarks", "maxMarks", "missingKeywords", "conceptualMistakes", "improvements", "idealAnswer", "provider", "model", "createdAt"]
+    },
+    "AiPreferences": {
+      "title": "AiPreferences",
+      "description": "Non-secret AI model routing preferences (API keys never stored in Firestore).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tutorModel": { "type": "string", "maxLength": 80 },
+        "pdfModel": { "type": "string", "maxLength": 80 },
+        "studioModel": { "type": "string", "maxLength": 80 },
+        "examinerModel": { "type": "string", "maxLength": 80 },
+        "fallbackEnabled": { "type": "boolean" },
+        "fallbackModel": { "type": "string", "maxLength": 80 },
+        "compareMode": { "type": "boolean" },
+        "compareSecondaryModel": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "tutorModel", "pdfModel", "studioModel", "examinerModel", "fallbackEnabled", "fallbackModel", "compareMode", "compareSecondaryModel", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{profileId}": { "schema": "UserProfile", "description": "Student private profile and learning memory." },
+    "/users/{userId}/subjects/{subjectId}": { "schema": "Subject", "description": "Student subjects." },
+    "/users/{userId}/chapters/{chapterId}": { "schema": "Chapter", "description": "Syllabus chapters and spaced repetition state." },
+    "/users/{userId}/tasks/{taskId}": { "schema": "StudyTask", "description": "Smart study planner tasks." },
+    "/users/{userId}/sessions/{sessionId}": { "schema": "FocusSession", "description": "Focus Center timer logs." },
+    "/users/{userId}/materials/{materialId}": { "schema": "StudyMaterial", "description": "Generated Study Studio materials." },
+    "/users/{userId}/conversations/{conversationId}": { "schema": "Conversation", "description": "AI Teacher conversation metadata." },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": { "schema": "ConversationMessage", "description": "Messages inside an AI Teacher conversation." },
+    "/users/{userId}/documents/{docId}": { "schema": "LibraryDocument", "description": "Personal Study Library document metadata." },
+    "/users/{userId}/downloadJobs/{jobId}": { "schema": "DownloadJob", "description": "Paper Hunter download jobs and history." },
+    "/users/{userId}/testAttempts/{attemptId}": { "schema": "TestAttempt", "description": "Exam Simulator attempts." },
+    "/users/{userId}/mistakes/{mistakeId}": { "schema": "MistakeEntry", "description": "Mistake Notebook entries." },
+    "/users/{userId}/evaluations/{evalId}": { "schema": "Evaluation", "description": "AI Board Examiner evaluations." },
+    "/users/{userId}/aiSettings/{configId}": { "schema": "AiPreferences", "description": "Non-secret AI routing preferences." }
+  }
+}
