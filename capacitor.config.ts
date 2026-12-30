@@ -14,6 +14,12 @@ const config = {
     captureInput: true,
     backgroundColor: '#F8F5EF',
   },
+  plugins: {
+    Keyboard: {
+      resize: 'body',
+      resizeOnFullScreen: true,
+    },
+  },
 };
 
 export default config;

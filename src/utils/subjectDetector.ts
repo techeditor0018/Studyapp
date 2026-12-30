@@ -390,13 +390,15 @@ export function resolveActiveProviderId(
   preferredId: string | undefined,
   providers: AiProviderPublic[]
 ): string {
-  if (preferredId && preferredId !== 'builtin-gemini') {
+  if (preferredId && preferredId !== 'builtin-inferway') {
     const match = providers.find((p) => p.id === preferredId && p.enabled);
     if (match) return match.id;
   }
+  const builtInGemini = providers.find((p) => p.id === 'builtin-gemini' && p.enabled);
+  if (builtInGemini) return builtInGemini.id;
   const firstEnabled = providers.find((p) => p.enabled);
   if (firstEnabled) return firstEnabled.id;
-  return preferredId && preferredId !== 'builtin-gemini' ? preferredId : '';
+  return 'builtin-gemini';
 }
 
 /**

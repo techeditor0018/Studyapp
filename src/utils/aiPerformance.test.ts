@@ -176,7 +176,7 @@ test('buildPublicConceptCacheKey strictly refuses private, stateful, attachment,
     attachmentCount: 0,
     studentClass: '12',
     subject: 'Physics',
-    providerId: 'builtin-inferway',
+    providerId: 'builtin-gemini',
   });
   const key2 = buildPublicConceptCacheKey({
     prompt: 'what is gauss law?',
@@ -184,7 +184,7 @@ test('buildPublicConceptCacheKey strictly refuses private, stateful, attachment,
     attachmentCount: 0,
     studentClass: '12',
     subject: 'Physics',
-    providerId: 'builtin-inferway',
+    providerId: 'builtin-gemini',
   });
   assert.ok(key1 && key1 === key2);
 });

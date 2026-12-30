@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Award,
   BarChart3,
@@ -86,6 +86,100 @@ function WorkspaceShell() {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const navHistoryRef = useRef<NavSection[]>([]);
+  const activeNavRef = useRef<NavSection>(activeNav);
+  const mobileMenuOpenRef = useRef(mobileMenuOpen);
+  const profileMenuOpenRef = useRef(profileMenuOpen);
+
+  useEffect(() => {
+    activeNavRef.current = activeNav;
+  }, [activeNav]);
+
+  useEffect(() => {
+    mobileMenuOpenRef.current = mobileMenuOpen;
+  }, [mobileMenuOpen]);
+
+  useEffect(() => {
+    profileMenuOpenRef.current = profileMenuOpen;
+  }, [profileMenuOpen]);
+
+  useEffect(() => {
+    const handleStepBack = (): boolean => {
+      if (mobileMenuOpenRef.current) {
+        setMobileMenuOpen(false);
+        return true;
+      }
+      if (profileMenuOpenRef.current) {
+        setProfileMenuOpen(false);
+        return true;
+      }
+      const prev = navHistoryRef.current.pop();
+      if (prev) {
+        setActiveNav(prev);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return true;
+      }
+      if (activeNavRef.current !== 'dashboard') {
+        setActiveNav('dashboard');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return true;
+      }
+      return false;
+    };
+
+    const onPopState = () => {
+      handleStepBack();
+    };
+    window.addEventListener('popstate', onPopState);
+
+    let removeCapListener: (() => void) | null = null;
+    const capApp = (
+      window as unknown as {
+        Capacitor?: {
+          Plugins?: {
+            App?: {
+              addListener?: (
+                eventName: 'backButton',
+                listener: () => void
+              ) => Promise<{ remove?: () => void }> | { remove?: () => void };
+              exitApp?: () => void;
+            };
+          };
+        };
+      }
+    ).Capacitor?.Plugins?.App;
+
+    if (capApp?.addListener) {
+      let cancelled = false;
+      Promise.resolve(
+        capApp.addListener('backButton', () => {
+          const handled = handleStepBack();
+          if (!handled) {
+            capApp.exitApp?.();
+          }
+        })
+      )
+        .then((handle) => {
+          if (cancelled) {
+            handle?.remove?.();
+          } else if (handle?.remove) {
+            removeCapListener = () => handle.remove?.();
+          }
+        })
+        .catch(() => {
+          // ignore if Capacitor App plugin is unavailable in web browser
+        });
+      return () => {
+        cancelled = true;
+        window.removeEventListener('popstate', onPopState);
+        removeCapListener?.();
+      };
+    }
+
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+    };
+  }, [setActiveNav]);
 
   if (!authReady) {
     return (
@@ -103,6 +197,14 @@ function WorkspaceShell() {
   const activeItem = NAV_ITEMS.find((n) => n.id === activeNav) || NAV_ITEMS[0];
 
   const navigate = (nav: NavSection) => {
+    if (nav !== activeNav) {
+      navHistoryRef.current = [...navHistoryRef.current.slice(-19), activeNav];
+      try {
+        window.history.pushState({ studydeskNav: nav }, '');
+      } catch {
+        // ignore history restrictions
+      }
+    }
     setActiveNav(nav);
     setMobileMenuOpen(false);
     setProfileMenuOpen(false);

@@ -5,14 +5,14 @@ import {
   isUnsupportedStreamError,
 } from '../src/utils/aiErrorHandling.ts';
 import type { GeminiThinkingLevel } from '../src/utils/aiPerformance.ts';
-import {
-  generateInferwayCompletion,
-  getInferwayApiKey,
-  INFERWAY_BASE_URL,
-  INFERWAY_DEFAULT_MODEL,
-  streamInferwayCompletion,
-} from './inferway.ts';
 import { decryptSecret, encryptSecret, maskSecret, validateExternalUrl } from './security.ts';
+
+export const DEFAULT_GEMINI_PROVIDER_ID = 'builtin-gemini';
+export const DEFAULT_GEMINI_MODEL = 'gemini-helium';
+
+export function getDefaultGeminiApiKey(): string {
+  return process.env.GEMINI_API_KEY?.trim() || '';
+}
 
 export type ProviderKind = 'gemini' | 'openai' | 'anthropic' | 'custom';
 
@@ -117,28 +117,33 @@ export function setCachedPublicConcept(
 // Per-user in-flight deduplication for non-streaming requests
 const inFlightRequests = new Map<string, Promise<AiCompletionResult>>();
 
-function getFirstAvailableProviderId(userId: string): string {
-  if (getInferwayApiKey()) return 'builtin-inferway';
+function getDefaultProviderId(userId: string): string {
+  if (getDefaultGeminiApiKey()) return DEFAULT_GEMINI_PROVIDER_ID;
   const enabledCustom = (userProviders.get(userId) || []).find((p) => p.enabled);
-  return enabledCustom?.id || '';
+  return enabledCustom?.id || DEFAULT_GEMINI_PROVIDER_ID;
+}
+
+function normalizeProviderId(userId: string, providerId?: string): string {
+  if (!providerId || providerId === 'builtin-inferway' || providerId === DEFAULT_GEMINI_PROVIDER_ID) {
+    return DEFAULT_GEMINI_PROVIDER_ID;
+  }
+  return providerId;
 }
 
 export function listPublicProviders(userId: string): PublicProviderConfig[] {
-  const hasInferwayKey = Boolean(getInferwayApiKey());
-  const builtInInferway: PublicProviderConfig | null = hasInferwayKey
-    ? {
-        id: 'builtin-inferway',
-        name: 'Inferway (Qwen 3.8 27B)',
-        kind: 'custom',
-        model: INFERWAY_DEFAULT_MODEL,
-        endpoint: INFERWAY_BASE_URL,
-        keyPreview: 'Server .env Configured',
-        enabled: true,
-        builtIn: true,
-        lastStatus: 'connected',
-        updatedAt: new Date().toISOString(),
-      }
-    : null;
+  const hasGeminiKey = Boolean(getDefaultGeminiApiKey());
+  const builtInGemini: PublicProviderConfig = {
+    id: DEFAULT_GEMINI_PROVIDER_ID,
+    name: 'Google Gemini (Default)',
+    kind: 'gemini',
+    model: DEFAULT_GEMINI_MODEL,
+    keyPreview: hasGeminiKey ? 'Server Configured' : 'Not Configured',
+    enabled: hasGeminiKey,
+    builtIn: true,
+    lastStatus: hasGeminiKey ? 'connected' : 'error',
+    lastError: hasGeminiKey ? undefined : 'GEMINI_API_KEY is not set in server secrets.',
+    updatedAt: new Date().toISOString(),
+  };
 
   const customList = (userProviders.get(userId) || []).map<PublicProviderConfig>((p) => ({
     id: p.id,
@@ -154,7 +159,7 @@ export function listPublicProviders(userId: string): PublicProviderConfig[] {
     updatedAt: p.updatedAt,
   }));
 
-  return builtInInferway ? [builtInInferway, ...customList] : customList;
+  return [builtInGemini, ...customList];
 }
 
 export function resolveProviderMeta(
@@ -162,24 +167,16 @@ export function resolveProviderMeta(
   providerId?: string
 ): { id: string; name: string; kind: ProviderKind; model: string } {
   const resolvedId =
-    !providerId || providerId === 'builtin-gemini'
-      ? getFirstAvailableProviderId(userId)
-      : providerId;
+    !providerId || providerId === 'builtin-inferway'
+      ? getDefaultProviderId(userId)
+      : normalizeProviderId(userId, providerId);
 
-  if (!resolvedId) {
+  if (resolvedId === DEFAULT_GEMINI_PROVIDER_ID) {
     return {
-      id: '',
-      name: 'No AI Provider Configured',
-      kind: 'custom',
-      model: 'unconfigured',
-    };
-  }
-  if (resolvedId === 'builtin-inferway') {
-    return {
-      id: 'builtin-inferway',
-      name: 'Inferway (Qwen 3.8 27B)',
-      kind: 'custom',
-      model: INFERWAY_DEFAULT_MODEL,
+      id: DEFAULT_GEMINI_PROVIDER_ID,
+      name: 'Google Gemini (Default)',
+      kind: 'gemini',
+      model: DEFAULT_GEMINI_MODEL,
     };
   }
   const stored = getUserStoredProvider(userId, resolvedId);
@@ -359,9 +356,9 @@ export async function callGeminiInteraction(params: {
   useGoogleSearch?: boolean;
   signal?: AbortSignal;
 }): Promise<{ text: string; model: string; sources: Array<{ url: string; title?: string }> }> {
-  const apiKey = params.apiKey?.trim();
+  const apiKey = params.apiKey?.trim() || getDefaultGeminiApiKey();
   if (!apiKey) {
-    throw new Error('No AI provider API key is configured. Add a provider in Settings.');
+    throw new Error('GEMINI_API_KEY is not configured on the server. Check Settings > Secrets.');
   }
 
   const client = getOrCreateGeminiClient(apiKey);
@@ -432,9 +429,9 @@ async function streamGeminiInteraction(params: {
   signal?: AbortSignal;
   onDelta: (chunk: string) => void;
 }): Promise<{ text: string; model: string; ttftMs: number; totalMs: number; usedFallback?: boolean }> {
-  const apiKey = params.apiKey?.trim();
+  const apiKey = params.apiKey?.trim() || getDefaultGeminiApiKey();
   if (!apiKey) {
-    throw new Error('No AI provider API key is configured. Add a provider in Settings.');
+    throw new Error('GEMINI_API_KEY is not configured on the server. Check Settings > Secrets.');
   }
 
   const t0 = performance.now();
@@ -843,24 +840,26 @@ async function executeSingleProvider(
   providerId: string
 ): Promise<AiCompletionResult> {
   const t0 = performance.now();
-  if (!providerId || providerId === 'builtin-gemini') {
-    throw new Error('No AI provider is configured. Add your provider in Settings or set INFERWAY_API_KEY in server secrets.');
-  }
-
-  if (providerId === 'builtin-inferway') {
-    const result = await generateInferwayCompletion({
+  if (!providerId || providerId === 'builtin-inferway' || providerId === DEFAULT_GEMINI_PROVIDER_ID) {
+    const result = await callGeminiInteraction({
+      apiKey: getDefaultGeminiApiKey(),
+      model: req.model || DEFAULT_GEMINI_MODEL,
       prompt: req.prompt,
       systemInstruction: req.systemInstruction,
-      model: req.model || INFERWAY_DEFAULT_MODEL,
+      attachments: req.attachments,
+      jsonSchema: req.jsonSchema,
+      thinkingLevel: req.thinkingLevel,
       signal: req.signal,
     });
+    const elapsed = Math.round(performance.now() - t0);
     return {
       text: result.text,
-      providerName: 'Inferway (Qwen 3.8 27B)',
-      providerKind: 'custom',
+      providerName: 'Google Gemini (Default)',
+      providerKind: 'gemini',
       model: result.model,
-      ttftMs: result.totalMs,
-      totalMs: result.totalMs,
+      sources: result.sources,
+      ttftMs: elapsed,
+      totalMs: elapsed,
     };
   }
 
@@ -949,22 +948,21 @@ async function streamSingleProvider(
   providerId: string,
   onDelta: (chunk: string) => void
 ): Promise<AiCompletionResult> {
-  if (!providerId || providerId === 'builtin-gemini') {
-    throw new Error('No AI provider is configured. Add your provider in Settings or set INFERWAY_API_KEY in server secrets.');
-  }
-
-  if (providerId === 'builtin-inferway') {
-    const result = await streamInferwayCompletion({
+  if (!providerId || providerId === 'builtin-inferway' || providerId === DEFAULT_GEMINI_PROVIDER_ID) {
+    const result = await streamGeminiInteraction({
+      apiKey: getDefaultGeminiApiKey(),
+      model: req.model || DEFAULT_GEMINI_MODEL,
       prompt: req.prompt,
       systemInstruction: req.systemInstruction,
-      model: req.model || INFERWAY_DEFAULT_MODEL,
+      attachments: req.attachments,
+      thinkingLevel: req.thinkingLevel,
       signal: req.signal,
       onDelta,
     });
     return {
       text: result.text,
-      providerName: 'Inferway (Qwen 3.8 27B)',
-      providerKind: 'custom',
+      providerName: 'Google Gemini (Default)',
+      providerKind: 'gemini',
       model: result.model,
       ttftMs: result.ttftMs,
       totalMs: result.totalMs,
@@ -1050,8 +1048,8 @@ async function streamSingleProvider(
 
 export async function generateAiCompletion(req: AiCompletionRequest): Promise<AiCompletionResult> {
   const primaryId =
-    !req.providerId || req.providerId === 'builtin-gemini'
-      ? getFirstAvailableProviderId(req.userId)
+    !req.providerId || req.providerId === 'builtin-inferway'
+      ? getDefaultProviderId(req.userId)
       : req.providerId;
   const dedupKey = `${req.userId}|${primaryId}|${req.model || ''}|${crypto.createHash('sha1').update(`${req.systemInstruction || ''}|${req.prompt}|${req.attachments?.length || 0}`).digest('hex').slice(0, 16)}`;
 
@@ -1067,11 +1065,11 @@ export async function generateAiCompletion(req: AiCompletionRequest): Promise<Ai
       if (req.fallbackEnabled && !req.signal?.aborted) {
         const candidateFallback =
           req.fallbackProviderId &&
-          req.fallbackProviderId !== 'builtin-gemini' &&
+          req.fallbackProviderId !== 'builtin-inferway' &&
           req.fallbackProviderId !== primaryId
             ? req.fallbackProviderId
-            : primaryId !== 'builtin-inferway' && getInferwayApiKey()
-              ? 'builtin-inferway'
+            : primaryId !== DEFAULT_GEMINI_PROVIDER_ID && getDefaultGeminiApiKey()
+              ? DEFAULT_GEMINI_PROVIDER_ID
               : '';
         if (candidateFallback) {
           const res = await executeSingleProvider({ ...req, model: undefined }, candidateFallback);
@@ -1096,8 +1094,8 @@ export async function streamAiCompletion(
   onDelta: (chunk: string) => void
 ): Promise<AiCompletionResult> {
   const primaryId =
-    !req.providerId || req.providerId === 'builtin-gemini'
-      ? getFirstAvailableProviderId(req.userId)
+    !req.providerId || req.providerId === 'builtin-inferway'
+      ? getDefaultProviderId(req.userId)
       : req.providerId;
   let emittedAny = false;
   const wrappedDelta = (chunk: string) => {
@@ -1118,11 +1116,11 @@ export async function streamAiCompletion(
     if (!emittedAny && req.fallbackEnabled && !req.signal?.aborted) {
       const candidateFallback =
         req.fallbackProviderId &&
-        req.fallbackProviderId !== 'builtin-gemini' &&
+        req.fallbackProviderId !== 'builtin-inferway' &&
         req.fallbackProviderId !== primaryId
           ? req.fallbackProviderId
-          : primaryId !== 'builtin-inferway' && getInferwayApiKey()
-            ? 'builtin-inferway'
+          : primaryId !== DEFAULT_GEMINI_PROVIDER_ID && getDefaultGeminiApiKey()
+            ? DEFAULT_GEMINI_PROVIDER_ID
             : '';
       if (candidateFallback) {
         const res = await streamSingleProvider(
@@ -1152,7 +1150,7 @@ export async function testProviderConnection(
       },
       providerId
     );
-    if (providerId !== 'builtin-inferway') {
+    if (providerId !== DEFAULT_GEMINI_PROVIDER_ID) {
       setProviderTestStatus(userId, providerId, 'connected');
     }
     return {
@@ -1162,7 +1160,7 @@ export async function testProviderConnection(
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Connection test failed.';
-    if (providerId !== 'builtin-inferway') {
+    if (providerId !== DEFAULT_GEMINI_PROVIDER_ID) {
       setProviderTestStatus(userId, providerId, 'error', msg);
     }
     return { ok: false, message: msg };

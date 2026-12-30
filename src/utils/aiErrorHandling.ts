@@ -149,7 +149,7 @@ export function formatAiErrorMessage(err: unknown): string {
     lower.includes('no ai provider is configured') ||
     lower.includes('no ai provider api key is configured')
   ) {
-    return 'No AI API key is configured on the server. Add a provider in Settings or set INFERWAY_API_KEY in server secrets.';
+    return 'The default Gemini API key is not configured on the server. Check Settings > Secrets or choose another provider in Settings.';
   }
 
   if (

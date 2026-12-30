@@ -125,7 +125,7 @@ const ALLOWED_UPLOAD_MIMES = new Set([
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
-    inferwayConfigured: Boolean(process.env.INFERWAY_API_KEY?.trim()),
+    geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
     timestamp: new Date().toISOString(),
   });
 });
@@ -161,8 +161,8 @@ app.post('/api/providers', requireAuth, (req, res) => {
 
 app.delete('/api/providers/:id', requireAuth, (req, res) => {
   const id = String(req.params.id || '');
-  if (id === 'builtin-inferway') {
-    res.status(400).json({ error: 'The server-configured Inferway provider cannot be deleted here.' });
+  if (id === 'builtin-gemini') {
+    res.status(400).json({ error: 'The default built-in Google Gemini provider cannot be deleted.' });
     return;
   }
   const removed = deleteUserProvider(req.user!.uid, id);

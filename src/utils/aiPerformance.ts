@@ -210,7 +210,7 @@ export function buildPublicConceptCacheKey(params: {
 
   const providerKey = params.providerId || '';
   // Never cache custom or user-keyed provider responses globally
-  if (!providerKey || providerKey !== 'builtin-inferway') {
+  if (providerKey && providerKey !== 'builtin-gemini') {
     return null;
   }
 

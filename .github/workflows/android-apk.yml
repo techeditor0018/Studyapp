@@ -2,19 +2,41 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'Optional hosted backend URL (overrides VITE_API_BASE_URL secret)'
+        required: false
+        type: string
+      build_release:
+        description: 'Also build a signed Release APK (requires Android signing secrets)'
+        required: false
+        default: false
+        type: boolean
   push:
     branches: [main]
     paths:
       - 'src/**'
-      - 'android/**'
+      - 'public/**'
       - 'resources/**'
-      - 'public/icons/**'
+      - 'scripts/configure-android-manifest.mjs'
+      - 'index.html'
       - 'capacitor.config.ts'
       - 'package.json'
+      - 'vite.config.ts'
+      - 'tsconfig.json'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -23,35 +45,119 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
 
-      - name: Set up Java 17
+      - name: Set up Java 21 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Build web assets
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install project dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund --legacy-peer-deps
+          fi
+
+      - name: Type-check frontend and run unit tests
+        run: |
+          npm run lint
+          npx tsx --test src/utils/*.test.ts
+
+      - name: Validate backend URL configuration
+        id: api_config
         env:
-          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
+          INPUT_API_BASE_URL: ${{ inputs.api_base_url }}
+          SECRET_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
+        run: |
+          RESOLVED_URL="${INPUT_API_BASE_URL:-$SECRET_API_BASE_URL}"
+          if [ -z "$RESOLVED_URL" ]; then
+            echo "::warning title=VITE_API_BASE_URL is not set::AI Teacher, Paper Hunter, and Library uploads require a hosted HTTPS backend URL. Set the VITE_API_BASE_URL repository secret and rebuild."
+          fi
+          echo "url=${RESOLVED_URL%/}" >> "$GITHUB_OUTPUT"
+
+      - name: Build production web assets
+        env:
+          VITE_API_BASE_URL: ${{ steps.api_config.outputs.url }}
         run: npm run build
 
-      - name: Install Capacitor CLI & Android platform
+      - name: Install Capacitor 8 CLI, Android platform, App plugin & asset generator
         run: |
-          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android @capacitor/assets
-          if [ ! -d android ]; then npx cap add android; fi
-          npx capacitor-assets generate --android --iconBackgroundColor '#FBF8F0' --iconBackgroundColorDark '#FBF8F0'
+          npm install --no-save --no-audit --no-fund --legacy-peer-deps \
+            @capacitor/core@8 \
+            @capacitor/cli@8 \
+            @capacitor/android@8 \
+            @capacitor/app@8 \
+            @capacitor/assets@4
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+          npx capacitor-assets generate --android --iconBackgroundColor '#F8F5EF' --iconBackgroundColorDark '#F8F5EF'
+          node scripts/configure-android-manifest.mjs
           npx cap sync android
 
-      - name: Build Debug APK
+      - name: Build installable Debug APK
         working-directory: android
-        run: ./gradlew assembleDebug
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
 
-      - name: Upload APK artifact
+      - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: studydesk-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Check optional Release signing secrets
+        if: ${{ inputs.build_release == true }}
+        id: release_check
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=Release signing skipped::Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD secrets to build a signed Release APK."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build signed Release APK (optional)
+        if: ${{ steps.release_check.outputs.ready == 'true' }}
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/studydesk-release.jks"
+          cd android
+          ./gradlew assembleRelease --stacktrace \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/studydesk-release.jks" \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASS" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASS"
+
+      - name: Upload signed Release APK artifact
+        if: ${{ steps.release_check.outputs.ready == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: studydesk-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Clean up temporary signing keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/studydesk-release.jks"

@@ -47,15 +47,33 @@ import type {
 } from '../types';
 
 const DEFAULT_AI_PREFS: AiRoutingPreferences = {
-  tutorModel: '',
-  pdfModel: '',
-  studioModel: '',
-  examinerModel: '',
+  tutorModel: 'builtin-gemini',
+  pdfModel: 'builtin-gemini',
+  studioModel: 'builtin-gemini',
+  examinerModel: 'builtin-gemini',
   fallbackEnabled: true,
-  fallbackModel: '',
+  fallbackModel: 'builtin-gemini',
   compareMode: false,
   compareSecondaryModel: '',
 };
+
+function normalizeAiPrefs(raw?: Partial<AiRoutingPreferences>): AiRoutingPreferences {
+  const cleanId = (val?: string) =>
+    !val || val === 'builtin-inferway' ? 'builtin-gemini' : val;
+  return {
+    ...DEFAULT_AI_PREFS,
+    ...raw,
+    tutorModel: cleanId(raw?.tutorModel),
+    pdfModel: cleanId(raw?.pdfModel),
+    studioModel: cleanId(raw?.studioModel),
+    examinerModel: cleanId(raw?.examinerModel),
+    fallbackModel: cleanId(raw?.fallbackModel),
+    compareSecondaryModel:
+      raw?.compareSecondaryModel === 'builtin-inferway'
+        ? ''
+        : raw?.compareSecondaryModel ?? '',
+  };
+}
 
 const DEFAULT_PROFILE: UserProfile = {
   ownerId: 'local',
@@ -350,7 +368,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         setTestAttempts(snap.testAttempts || []);
         setMistakes(snap.mistakes || []);
         setEvaluations(snap.evaluations || []);
-        setAiPrefs(snap.aiPrefs || DEFAULT_AI_PREFS);
+        setAiPrefs(normalizeAiPrefs(snap.aiPrefs));
       }
       return;
     }
@@ -448,7 +466,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         const aiCfgRef = doc(db, `users/${uid}/aiSettings`, 'config');
         const aiCfgSnap = await getDoc(aiCfgRef).catch(() => null);
         if (aiCfgSnap?.exists() && !cancelled) {
-          setAiPrefs({ ...DEFAULT_AI_PREFS, ...(aiCfgSnap.data() as Partial<AiRoutingPreferences>) });
+          setAiPrefs(normalizeAiPrefs(aiCfgSnap.data() as Partial<AiRoutingPreferences>));
         }
 
         await Promise.all([refreshProviders(), refreshStorageUsage()]);

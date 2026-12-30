@@ -23,7 +23,7 @@ test('classifies daily quota errors and avoids retrying them', () => {
 test('maps missing and invalid API key errors without leaking key values', () => {
   assert.match(
     formatAiErrorMessage(new Error('No AI provider API key is configured.')),
-    /no ai api key is configured/i
+    /default gemini api key is not configured/i
   );
   const leaked = new Error('API_KEY_INVALID: bad key AIzaSyD1234567890abcdefghij');
   const msg = formatAiErrorMessage(leaked);

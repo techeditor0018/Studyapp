@@ -126,17 +126,17 @@ test('extractResponseTags strips both SUBJECT and MODE tags cleanly', () => {
   assert.equal(single.detectedSubject, 'Mathematics');
 });
 
-test('resolveActiveProviderId honors Settings default and falls back to enabled provider', () => {
+test('resolveActiveProviderId defaults to Gemini and honors custom provider selected in Settings', () => {
   const providers: AiProviderPublic[] = [
     {
-      id: 'prov_inferway',
-      name: 'Inferway',
-      kind: 'custom',
-      model: 'inferway/qwen3.8-27b-uncensored',
-      keyPreview: '',
-      enabled: false,
+      id: 'builtin-gemini',
+      name: 'Google Gemini (Default)',
+      kind: 'gemini',
+      model: 'gemini-helium',
+      keyPreview: 'Server Configured',
+      enabled: true,
       builtIn: true,
-      lastStatus: 'error',
+      lastStatus: 'connected',
       updatedAt: '',
     },
     {
@@ -151,8 +151,9 @@ test('resolveActiveProviderId honors Settings default and falls back to enabled 
       updatedAt: '',
     },
   ];
-  assert.equal(resolveActiveProviderId('builtin-gemini', providers), 'prov_openai');
-  assert.equal(resolveActiveProviderId('', providers), 'prov_openai');
+  assert.equal(resolveActiveProviderId('builtin-gemini', providers), 'builtin-gemini');
+  assert.equal(resolveActiveProviderId('builtin-inferway', providers), 'builtin-gemini');
+  assert.equal(resolveActiveProviderId('', providers), 'builtin-gemini');
   assert.equal(resolveActiveProviderId('prov_openai', providers), 'prov_openai');
-  assert.equal(resolveActiveProviderId('builtin-gemini', []), '');
+  assert.equal(resolveActiveProviderId('builtin-gemini', []), 'builtin-gemini');
 });

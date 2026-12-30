@@ -3,6 +3,20 @@ import { auth } from './firebase';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') || '';
 
+export function isNativeCapacitorApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  return Boolean(cap?.isNativePlatform?.());
+}
+
+function assertApiBaseConfigured(): void {
+  if (isNativeCapacitorApp() && !API_BASE) {
+    throw new Error(
+      'Backend server URL is not configured in this APK build. Set the VITE_API_BASE_URL secret in GitHub Actions and rebuild the APK.'
+    );
+  }
+}
+
 async function getAuthHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {};
   const user = auth.currentUser;
@@ -17,6 +31,7 @@ export async function apiFetch<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
+  assertApiBaseConfigured();
   const authHeaders = await getAuthHeaders();
   const isFormData = options.body instanceof FormData;
   const response = await fetch(`${API_BASE}${path}`, {
@@ -47,6 +62,7 @@ export async function downloadAuthenticatedBlob(
   filename: string,
   options: RequestInit = {}
 ): Promise<void> {
+  assertApiBaseConfigured();
   const authHeaders = await getAuthHeaders();
   const response = await fetch(`${API_BASE}${path}`, {
     ...options,
@@ -80,6 +96,7 @@ export async function downloadAuthenticatedBlob(
 }
 
 export async function getAuthenticatedFileObjectUrl(storageKey: string, filename: string): Promise<string> {
+  assertApiBaseConfigured();
   const authHeaders = await getAuthHeaders();
   const response = await fetch(
     `${API_BASE}/api/library/file/${encodeURIComponent(storageKey)}?filename=${encodeURIComponent(filename)}`,
@@ -195,6 +212,7 @@ export async function apiStreamSse(
   };
 
   try {
+    assertApiBaseConfigured();
     const authHeaders = await getAuthHeaders();
     const response = await fetch(`${API_BASE}${path}`, {
       method: 'POST',

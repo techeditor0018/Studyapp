@@ -312,20 +312,45 @@ export function LibraryView() {
           <div className="desk-card rounded-2xl w-full max-w-4xl h-[82vh] flex flex-col overflow-hidden">
             <div className="px-5 py-3 desk-border-b flex items-center justify-between gap-3">
               <div className="truncate font-medium text-sm desk-text">{previewDoc.item.title}</div>
-              <button
-                type="button"
-                aria-label="Close preview"
-                onClick={closePreview}
-                className="btn-secondary p-1.5 rounded-lg"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await downloadAuthenticatedBlob(
+                        `/api/library/file/${encodeURIComponent(previewDoc.item.storageKey)}?filename=${encodeURIComponent(previewDoc.item.filename)}&download=1`,
+                        previewDoc.item.filename
+                      );
+                      await updateDocument(previewDoc.item.id, { downloadedToDevice: true });
+                    } catch (err) {
+                      notify(err instanceof Error ? err.message : 'Download failed.', 'error');
+                    }
+                  }}
+                  className="btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Close preview"
+                  onClick={closePreview}
+                  className="btn-secondary p-1.5 rounded-lg"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
-            <div className="flex-1 bg-[var(--surface-subtle)] overflow-auto flex items-center justify-center">
+            <div className="flex-1 bg-[var(--surface-subtle)] overflow-auto flex flex-col items-center justify-center">
               {previewDoc.item.mimeType.startsWith('image/') ? (
                 <img src={previewDoc.url} alt={previewDoc.item.title} className="max-w-full max-h-full object-contain" />
               ) : previewDoc.item.mimeType === 'application/pdf' ? (
-                <iframe src={previewDoc.url} title={previewDoc.item.title} className="w-full h-full border-none" />
+                <div className="w-full h-full flex flex-col">
+                  <div className="px-4 py-2 text-[11px] desk-text-secondary bg-[var(--surface-card)] desk-border-b flex flex-wrap items-center justify-between gap-2">
+                    <span>If this PDF appears blank inside the Android app, tap Download to open it in your phone&apos;s PDF viewer.</span>
+                  </div>
+                  <iframe src={previewDoc.url} title={previewDoc.item.title} className="w-full flex-1 border-none" />
+                </div>
               ) : (
                 <div className="p-8 text-center text-sm desk-text-muted">
                   Inline preview is unavailable for {previewDoc.item.mimeType}. Use Download to open on your device.

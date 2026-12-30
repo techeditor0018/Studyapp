@@ -103,7 +103,31 @@ export function handleFirestoreError(
 }
 
 export async function signInWithGoogle() {
-  return signInWithPopup(auth, googleProvider);
+  try {
+    return await signInWithPopup(auth, googleProvider);
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code || '')
+        : '';
+    if (code === 'auth/popup-closed-by-user') {
+      throw new Error('Google sign-in was cancelled.');
+    }
+    if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+      throw new Error(
+        'Google sign-in popup is blocked in this WebView. Continue in Local Workspace or open StudyDesk in Chrome to sign in.'
+      );
+    }
+    if (code === 'auth/unauthorized-domain') {
+      throw new Error(
+        'This app domain is not yet authorized in Firebase Authentication. Add localhost to Authorized Domains in Firebase Console.'
+      );
+    }
+    if (code === 'auth/network-request-failed') {
+      throw new Error('Network error during Google sign-in. Check your internet connection and try again.');
+    }
+    throw error;
+  }
 }
 
 export async function signOutUser() {
